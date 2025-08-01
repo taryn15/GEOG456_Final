@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Abortion Trends Visualization</title>
+
+  <!-- Leaflet & Marker Cluster -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster/dist/MarkerCluster.css" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster/dist/MarkerCluster.Default.css" />
+  <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/leaflet.markercluster/dist/leaflet.markercluster.js"></script>
+
+  <!-- Data -->
+  <script src="stateRates.js"></script>
+  <script src="facilities.js"></script>
+  <script src="monthlyTotals.js"></script>
+
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      margin: 0;
+      padding: 20px;
+      background-color: #f4f4f4;
+    }
+
+    h2 {
+      text-align: center;
+      margin-top: 40px;
+    }
+
+    .map {
+      height: 600px;
+      width: 100%;
+      border: 2px solid #ccc;
+      border-radius: 5px;
+      margin-bottom: 40px;
+    }
+
+    .button-group, .slider-container, .dropdown {
+      text-align: center;
+      margin: 10px 0;
+    }
+
+    .button-group button {
+      margin: 5px;
+      padding: 8px 12px;
+      background-color: #007bff;
+      border: none;
+      color: white;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+
+    .button-group button.selected {
+      background-color: #28a745;
+      font-weight: bold;
+    }
+
+    .legend {
+      background: white;
+      padding: 10px;
+      font-size: 13px;
+      line-height: 1.5;
+      border-radius: 5px;
+      box-shadow: 0 0 5px rgba(0,0,0,0.2);
+    }
+
+    .legend i {
+      width: 14px;
+      height: 14px;
+      float: left;
+      margin-right: 6px;
+      opacity: 0.8;
+    }
+
+    select {
+      padding: 6px;
+      font-size: 16px;
+    }
+
+    .slider-container input {
+      width: 60%;
+    }
+
+    .tabs {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 20px;
+}
+
+.tab-button {
+  background-color: #ddd;
+  border: none;
+  padding: 10px 20px;
+  margin: 0 5px;
+  cursor: pointer;
+  font-weight: bold;
+  border-radius: 5px 5px 0 0;
+}
+
+.tab-button.active {
+  background-color: #007bff;
+  color: white;
+}
+
+.tab-content {
+  display: none;
+}
+
+.tab-content.active {
+  display: block;
+}
+  </style>
+</head>
+
+<body>
+
+    <div style="max-width: 800px; margin: 0 auto 30px auto; font-size: 16px; line-height: 1.6;">
+        <header style="background-color:#007bff; padding: 15px 0; color: white; text-align: center;">
+            <h1 style="margin: 0; font-size: 28px;">U.S. Abortion Trends (2020–2024)</h1>
+            <p style="margin: 5px 0 0; font-size: 16px;">Interactive analysis of state abortion rates, monthly totals, and facility status</p>
+          </header>
+
+        <h1 style="text-align: center;">Tracking Abortion Access Across the U.S.</h1>
+        <p>
+          On June 24, 2022, the U.S. Supreme Court overturned <em>Roe v. Wade</em>, eliminating the federal constitutional right to abortion. 
+          Since then, abortion access has shifted dramatically across states, with new bans, protections, and policy changes taking effect.
+        </p>
+        <p>
+          This interactive tool explores three key dimensions: abortion rates by state, changes in monthly abortion counts post-Roe, and 
+          the evolving landscape of abortion facility locations. Use the tabs below to navigate each theme.
+        </p>
+      </div>
+
+      <div style="max-width: 800px; margin: 20px auto; background: #fff8e1; padding: 15px 20px; border-left: 5px solid #ffc107; font-size: 15px;">
+        <strong>Key Takeaways:</strong>
+        <ul>
+          <li><strong>Abortion rates</strong> decreased in several states following new restrictions post-2022.</li>
+          <li><strong>Facility closures</strong> clustered in the South and Midwest following trigger bans.</li>
+          <li><strong>Monthly trends</strong> reveal shifting demand across state lines, especially in states with expanded access.</li>
+        </ul>
+      </div>
+
+ <!-- Tab Buttons -->
+<div class="tabs">
+    <button class="tab-button active" onclick="showTab('rates')">Abortion Rates & Policies</button>
+    <button class="tab-button" onclick="showTab('monthly')">Monthly Totals</button>
+    <button class="tab-button" onclick="showTab('facilities')">Facilities</button>
+  </div>
+  
+  <!-- RATES TAB -->
+  <div id="rates" class="tab-content active">
+    <h2>Abortion Rates by State</h2>
+    <div class="button-group">
+      <span><strong>View:</strong></span>
+      <button onclick="setViewMode('rate', 2020)" id="btn-2020">2020 Rate</button>
+      <button onclick="setViewMode('rate', 2023)" id="btn-2023">2023 Rate</button>
+      <button onclick="setViewMode('policy')" id="btn-policy">Abortion Laws</button>
+    </div>
+    <div id="rates-map" class="map"></div>
+  </div>
+  
+  <!-- MONTHLY TAB -->
+  <div id="monthly" class="tab-content">
+    <h2>Change in Monthly Abortion Totals (Since June 2022)</h2>
+    <div class="slider-container">
+      <label for="monthSlider"><strong>Select Month:</strong></label><br>
+      <input type="range" id="monthSlider" min="0" max="24" step="1" value="0">
+      <p id="sliderLabel">2022-07</p>
+    </div>
+    <div style="width: 90%; margin: 0 auto; text-align: center;">
+      <div style="margin-top: 10px; background: linear-gradient(to right, #014636, #01665e, #5ab4ac, #d9d9d9, #d6604d, #990000); 
+      height: 20px; border-radius: 5px;"></div>
+      <div style="display: flex; justify-content: space-between; font-size: 12px;">
+        <span>&le; -1000</span>
+        <span>-500</span>
+        <span>-100</span>
+        <span>0</span>
+        <span>+100</span>
+        <span>+500</span>
+        <span>&ge; +1000</span>
+      </div>
+    </div>
+    <div id="monthly-map" class="map"></div>
+  </div>
+  
+  <!-- FACILITIES TAB (now moved outside) -->
+  <div id="facilities" class="tab-content">
+    <h2>Abortion Facility Locations</h2>
+    <div class="dropdown">
+      <label for="yearDropdown">Select Year:</label>
+      <select id="yearDropdown">
+        <option value="2017">2017</option>
+        <option value="2018">2018</option>
+        <option value="2019">2019</option>
+        <option value="2020">2020</option>
+        <option value="2021">2021</option>
+        <option value="2022">2022</option>
+        <option value="2023" selected>2023</option>
+      </select>
+    </div>
+
+
+    
+    <div id="facilities-map" class="map"></div>
+    <div style="width: 300px; margin: 0 auto; margin-top: -20px; font-size: 14px;">
+      <div style="display: flex; align-items: center; margin: 5px 0;">
+        <span style="display:inline-block; width: 14px; height: 14px; background-color: #2ca25f; border-radius: 50%; margin-right: 8px;"></span>
+        Open Facilities
+      </div>
+      <div style="display: flex; align-items: center; margin: 5px 0;">
+        <span style="display:inline-block; width: 14px; height: 14px; background-color: #de2d26; border-radius: 50%; margin-right: 8px;"></span>
+        Closed Facilities
+      </div>
+      <div style="display: flex; align-items: center; margin: 5px 0;">
+        <span style="display:inline-block; width: 14px; height: 14px; background-color: #fdae6b; border-radius: 50%; margin-right: 8px;"></span>
+        Reopened Facilities
+      </div>
+      <div style="display: flex; align-items: center; margin: 5px 0;">
+        <span style="display:inline-block; width: 14px; height: 14px; background-color: #9e9ac8; border-radius: 50%; margin-right: 8px;"></span>
+        Recently Closed Facilities
+      </div>
+    </div>
+  </div>
+
+  <!-- JS Logic -->
+  <script>
+    // === Rates Map ===
+    const ratesMap = L.map("rates-map").setView([39.8283, -98.5795], 4);
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+      attribution: '&copy; <a href="https://carto.com/">Carto</a> | &copy; OpenStreetMap contributors'
+    }).addTo(ratesMap);
+
+    let selectedView = "rate", selectedYear = 2023, abortionLayer, currentLegend;
+
+    function getColor(value) {
+      if (selectedView === "policy") {
+        return value === 1 ? '#800000' :     // Maroon
+           value === 2 ? '#e31a1c' :     // Red
+           value === 3 ? '#fd8d3c' :     // Orange
+           value === 4 ? '#fed976' :     // Yellow
+           value === 5 ? '#40e0d0' :     // Turquoise
+                         '#cccccc'; 
+
+      
+
+          } else {
+        return value > 20 ? '#041c3c' :      // Navy
+              value > 15 ? '#08306b' :      // Medium-dark blue
+              value > 10 ? '#08519c' :      // Medium blue
+              value > 5  ? '#3182bd' :
+              value > 1 ? '#6baed6' :
+                          '#c6dbef';
+                  // Sky blue
+      }
+     
+  }
+    
+
+    const rateLegend = L.control({ position: "bottomleft" });
+    rateLegend.onAdd = () => {
+      const div = L.DomUtil.create("div", "legend");
+      const grades = [0, 1, 5, 10, 15, 20];
+      div.innerHTML += "<strong>Abortions per 1,000<br>Females Aged 15–44</strong><br>";
+      grades.forEach((g, i) => {
+        div.innerHTML += `<i style="background:${getColor(g + 1)}"></i> ${g}${grades[i + 1] ? `–${grades[i + 1]}` : '+'}<br>`;
+      });
+      return div;
+    };
+
+    const policyLegend = L.control({ position: "bottomleft" });
+    policyLegend.onAdd = () => {
+      const div = L.DomUtil.create("div", "legend");
+      const labels = [
+        { val: 5, label: "Expanded Access" },
+        { val: 4, label: "Protected" },
+        { val: 3, label: "Not Protected" },
+        { val: 2, label: "Hostile" },
+        { val: 1, label: "Illegal" }
+      ];
+      div.innerHTML += "<strong>Abortion Policies by State post June 2022</strong><br>";
+      labels.forEach(l => {
+        div.innerHTML += `<i style="background:${getColor(l.val)}"></i> ${l.label}<br>`;
+      });
+      return div;
+    };
+
+    function setViewMode(mode, year = null) {
+      selectedView = mode;
+      if (year !== null) selectedYear = year;
+
+      document.querySelectorAll(".button-group button").forEach(btn => btn.classList.remove("selected"));
+      if (mode === "rate") document.getElementById(`btn-${year}`).classList.add("selected");
+      else document.getElementById("btn-policy").classList.add("selected");
+
+      if (currentLegend) ratesMap.removeControl(currentLegend);
+      currentLegend = (mode === "rate" ? rateLegend : policyLegend).addTo(ratesMap);
+
+      updateRatesMap();
+    }
+
+    function updateRatesMap() {
+  if (abortionLayer) ratesMap.removeLayer(abortionLayer);
+
+  abortionLayer = L.geoJSON(stateRates, {
+    style: f => {
+      const val = selectedView === "rate"
+        ? f.properties[selectedYear === 2020 ? "state_rate" : "state_ra_1"]
+        : f.properties.state_ra_2;
+      return {
+        fillColor: getColor(val),
+        color: "white",
+        weight: 1,
+        fillOpacity: 0.7
+      };
+    },
+    onEachFeature: (f, layer) => {
+      if (selectedView === "policy") {
+        const score = f.properties.state_ra_2;
+        const stateName = f.properties.NAME;
+        let message = "";
+
+        switch (score) {
+          case 5:
+          case 4:
+            message = `Abortion will remain legal in ${stateName}.`;
+            break;
+          case 3:
+            message = `Abortion will remain accessible in ${stateName}, but without legal protection.`;
+            break;
+          case 2:
+            message = `${stateName} is enforcing a ban as early as 6 weeks.`;
+            break;
+          case 1:
+            message = `${stateName} is enforcing a trigger ban which prohibits abortion in almost all situations.`;
+            break;
+          default:
+            message = `No policy classification available for ${stateName}.`;
+        }
+
+        layer.bindTooltip(`<strong>${stateName}</strong><br>${message}`, { sticky: true });
+      } else {
+        const rate = f.properties[selectedYear === 2020 ? "state_rate" : "state_ra_1"];
+        layer.bindTooltip(`<strong>${f.properties.NAME}</strong><br>Abortion Rate (${selectedYear}): ${rate.toFixed(2)}`, { sticky: true });
+      }
+    }
+  }).addTo(ratesMap);
+}
+
+    // === Monthly Totals ===
+    const monthlyMap = L.map("monthly-map").setView([39.8283, -98.5795], 4);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution: "&copy; OpenStreetMap contributors"
+    }).addTo(monthlyMap);
+
+    const months = [
+      "2022-07", "2022-08", "2022-09", "2022-10", "2022-11", "2022-12",
+      "2023-01", "2023-02", "2023-03", "2023-04", "2023-05", "2023-06",
+      "2023-07", "2023-08", "2023-09", "2023-10", "2023-11", "2023-12",
+      "2024-01", "2024-02", "2024-03", "2024-04", "2024-05", "2024-06"
+    ];
+
+    const monthSlider = document.getElementById("monthSlider");
+    monthSlider.max = months.length - 1;
+
+    let monthlyLayer;
+
+    function getDivergingColor(val) {
+  return val > 1000 ? "#990000" :      // Deep maroon
+         val > 500  ? "#d6604d" :      // Coral/red-orange
+         val > 100  ? "#d9d9d9" :      // Slightly darker gray
+         val > -100 ? "#d9d9d9" :      // Slightly darker gray
+         val > -500 ? "#5ab4ac" :      // Teal
+         val > -1000 ? "#01665e" :     // Deep teal
+                       "#014636";      // Extra dark teal for <-1000
+}
+
+
+    function updateMonthlyMap(index) {
+      const month = months[index];
+      document.getElementById("sliderLabel").innerText = month;
+      if (monthlyLayer) monthlyMap.removeLayer(monthlyLayer);
+
+      monthlyLayer = L.geoJSON(monthlyTotals, {
+        style: feature => {
+          const baseline = feature.properties["2022-06"];
+          const value = feature.properties[month];
+          const change = value - baseline;
+          return {
+            fillColor: getDivergingColor(change),
+            color: "white",
+            weight: 1,
+            fillOpacity: 0.7
+          };
+        },
+        onEachFeature: (feature, layer) => {
+          const value = feature.properties[month];
+          const baseline = feature.properties["2022-06"];
+          const change = value - baseline;
+          layer.bindTooltip(`<strong>${feature.properties.name}</strong><br>Abortions in ${month}: ${value}<br>Change since Jun 2022: ${change}`, { sticky: true });
+        }
+      }).addTo(monthlyMap);
+     };
+
+    
+    
+
+    document.getElementById("monthSlider").addEventListener("input", function () {
+      updateMonthlyMap(+this.value);
+    });
+
+    updateMonthlyMap(0); // Default: July 2022
+
+    // === Facilities Map ===
+    
+    const facilitiesMap = L.map("facilities-map").setView([39.8283, -98.5795], 4);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    attribution: "&copy; OpenStreetMap contributors"
+  }).addTo(facilitiesMap);
+
+  // Cluster groups for each facility type
+  const clusterGroups = {
+    open: L.markerClusterGroup(),
+    closed: L.markerClusterGroup(),
+    reopened: L.markerClusterGroup(),
+    recentlyClosed: L.markerClusterGroup()
+  };
+
+  Object.values(clusterGroups).forEach(group => group.addTo(facilitiesMap));
+
+  // Layer control
+  L.control.layers(null, {
+    "Open": clusterGroups.open,
+    "Closed": clusterGroups.closed,
+    "Reopened": clusterGroups.reopened,
+    "Recently Closed": clusterGroups.recentlyClosed
+  }, { collapsed: false }).addTo(facilitiesMap);
+
+  // Color scheme per status
+  const statusColors = {
+    open: "#2ca25f",             // green
+    closed: "#de2d26",           // red
+    reopened: "#fdae6b",         // orange
+    recentlyClosed: "#9e9ac8"    // purple-gray
+  };
+
+  function addFacilities(year) {
+  Object.values(clusterGroups).forEach(g => g.clearLayers());
+
+  facilities.features.forEach(f => {
+    const p = f.properties;
+    const lat = p.latitude, lon = p.longitude;
+    if (!lat || !lon) return;
+
+    const thisYear = p[`open_in_${year}`];
+    const lastYear = year > 2017 ? p[`open_in_${year - 1}`] : undefined;
+
+    let status;
+
+    if (year === 2017) {
+      if (thisYear) {
+        status = "open";
+      } else {
+        // Check if the facility opens in any later year
+        const opensLater = [2018, 2019, 2020, 2021, 2022, 2023].some(y => p[`open_in_${y}`]);
+        if (!opensLater) return; // Skip entirely
+        status = "closed";
+      }
+    } else {
+      if (thisYear && !lastYear) {
+        status = "reopened";
+      } else if (!thisYear && lastYear) {
+        status = "recentlyClosed";
+      } else if (thisYear) {
+        status = "open";
+      } else {
+        status = "closed";
+      }
+    }
+
+     let statusRow = "";
+     for (let y = 2017; y <= 2023; y++) {
+        statusRow += `<td>${p[`open_in_${y}`] ? "✔️" : "❌"}</td>`;
+      }
+
+      const popup = `
+        <b>${p.facility_name}</b><br>
+        <a href="${p.website}" target="_blank">Website</a><br>
+        <small>Status in ${year}: ${status.replace(/([A-Z])/g, ' $1')}</small><br><br>
+        <table border="1" cellpadding="3" style="font-size:12px;">
+          <tr><th>2017</th><th>2018</th><th>2019</th><th>2020</th><th>2021</th><th>2022</th><th>2023</th></tr>
+          <tr>${statusRow}</tr>
+        </table>
+      `;
+
+      const circle = L.circleMarker([lat, lon], {
+        radius: 6,
+        fillColor: statusColors[status],
+        color: "white",
+        weight: 1,
+        fillOpacity: 0.9
+      }).bindPopup(popup);
+
+      clusterGroups[status].addLayer(circle);
+    });
+  }
+
+  // Initialize with 2023 data
+  document.getElementById("yearDropdown").addEventListener("change", function () {
+    addFacilities(+this.value);
+  });
+
+  addFacilities(2023);
+
+  function showTab(tabId) {
+  document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+  document.querySelectorAll('.tab-button').forEach(btn => btn.classList.remove('active'));
+
+  document.getElementById(tabId).classList.add('active');
+  document.querySelector(`.tab-button[onclick="showTab('${tabId}')"]`).classList.add('active');
+
+  // Force maps to redraw after tab becomes visible
+  if (tabId === "rates") {
+    ratesMap.invalidateSize();
+  } else if (tabId === "monthly") {
+    monthlyMap.invalidateSize();
+  } else if (tabId === "facilities") {
+    facilitiesMap.invalidateSize();
+  }
+}
+  </script>
+
+<p style="text-align:center; font-size: 14px; margin-top: 40px;">
+    <strong>Data Sources:</strong><br>
+    Abortion rate and policy data from the <a href="https://osf.io/j9q6w/" target="_blank">OSF Open Science Repository</a> and the <a href="https://lozierinstitute.org/" target="_blank">Lozier Institute</a>.<br>
+    Monthly abortion totals from the <a href="https://societyfp.org/wp-content/uploads/2024/10/WeCount-Report-8-June-2024-data.pdf" target="_blank">WeCount Report 8 (Society of Family Planning)</a>.<br>
+    Population data from the <a href="https://data.census.gov/" target="_blank">U.S. Census Bureau, ACS 5-Year Estimates</a>.
+  </p>
+
+  <footer style="text-align: center; font-size: 13px; margin-top: 40px; color: #555;">
+    Created by Taryn Parks. Last updated: April 2025.
+  </footer>
+</body>
+</html>
